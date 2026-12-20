@@ -17,7 +17,7 @@ export function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 top-3 z-50 flex justify-center px-4" aria-live="polite">
+      <div className="pointer-events-none fixed inset-x-0 top-[4.75rem] z-50 flex justify-center px-4" aria-live="polite">
         <AnimatePresence>
           {toast && (
             <motion.div

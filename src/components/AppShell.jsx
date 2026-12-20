@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation, Link } from 'react-router-dom'
-import { AnimatePresence, motion } from 'motion/react'
+import { motion } from 'motion/react'
 import { CircleGauge, ListChecks, Plus, Sparkles, FileText, LogOut } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { Logo } from './Logo'
@@ -53,13 +53,12 @@ export default function AppShell() {
       </header>
 
       <main className="mx-auto max-w-5xl px-4 pb-32 pt-6 sm:px-6 md:pb-16 md:pt-10">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={location.pathname}
-            initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
-            transition={{ type: 'spring', bounce: 0, duration: 0.3 }}>
-            <Outlet />
-          </motion.div>
-        </AnimatePresence>
+        {/* Enter-only transition: never blocks input or double-mounts the next page */}
+        <motion.div key={location.pathname}
+          initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
+          transition={{ type: 'spring', bounce: 0, duration: 0.3 }}>
+          <Outlet />
+        </motion.div>
       </main>
 
       {/* Phone tab bar: floating glass capsule with the main action in the middle */}
