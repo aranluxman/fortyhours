@@ -6,7 +6,7 @@ import { formatHours, GOAL_HOURS } from '../lib/hours'
  * Hours ring. The arc springs from wherever it currently is (never from 0),
  * so logging or deleting an activity feels continuous.
  */
-export default function ProgressRing({ hours, goal = GOAL_HOURS, size = 248, stroke = 18, track = "rgb(18 32 26 / 0.07)", children }) {
+export default function ProgressRing({ hours, goal = GOAL_HOURS, size = 248, stroke = 18, track = "rgb(18 32 26 / 0.07)", className = '', children }) {
   const reduce = useReducedMotion()
   const r = (size - stroke) / 2
   const c = 2 * Math.PI * r
@@ -23,8 +23,8 @@ export default function ProgressRing({ hours, goal = GOAL_HOURS, size = 248, str
 
   const id = `ring-${size}`
   return (
-    <div className="relative" style={{ width: size, height: size }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" role="img"
+    <div className={`relative aspect-square ${className}`} style={className ? undefined : { width: size }}>
+      <svg width="100%" height="100%" viewBox={`0 0 ${size} ${size}`} className="-rotate-90" role="img"
         aria-label={`${formatHours(hours)} of ${goal} hours completed`}>
         <defs>
           <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
