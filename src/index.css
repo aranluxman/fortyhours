@@ -1,0 +1,115 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------
+   FortyHours design tokens
+   Warm paper, deep evergreen ink, one emerald accent.
+   Glass is reserved for the navigation layer (top bar, tab bar).
+------------------------------------------------------------------- */
+@theme {
+  --font-sans: system-ui, -apple-system, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  --color-paper: #f4f3ee;
+  --color-surface: #ffffff;
+  --color-ink: #12201a;
+  --color-ink-soft: #33413a;
+  --color-muted: #5f6b65;
+  --color-faint: #8a948f;
+  --color-line: rgb(18 32 26 / 0.09);
+  --color-line-strong: rgb(18 32 26 / 0.16);
+
+  --color-accent: #0e7a52;
+  --color-accent-hover: #0b6845;
+  --color-accent-soft: #e3f3ea;
+  --color-mint: #3ddc97;
+
+  --color-danger: #b42318;
+  --color-danger-soft: #fdecea;
+  --color-amber: #a15c07;
+  --color-amber-soft: #fdf3e1;
+
+  --radius-card: 1.25rem;
+  --shadow-card: 0 1px 2px rgb(18 32 26 / 0.04), 0 8px 24px -12px rgb(18 32 26 / 0.12);
+  --shadow-lift: 0 2px 4px rgb(18 32 26 / 0.06), 0 18px 40px -16px rgb(18 32 26 / 0.28);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-paper text-ink font-sans antialiased;
+    font-size: 1rem;
+    line-height: 1.5;
+    min-height: 100dvh;
+  }
+  /* Large text tightens, small text stays open */
+  h1, h2, h3 { letter-spacing: -0.02em; line-height: 1.1; text-wrap: balance; }
+  p { text-wrap: pretty; }
+  ::selection { background: var(--color-accent-soft); }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+    border-radius: 0.5rem;
+  }
+}
+
+@layer components {
+  /* Translucent material for floating chrome only */
+  .glass {
+    background: rgb(250 250 247 / 0.72);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+  }
+  .glass-top { border-bottom: 1px solid rgb(18 32 26 / 0.06); }
+  .glass-bottom {
+    border: 1px solid rgb(255 255 255 / 0.6);
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.7) inset, var(--shadow-lift);
+  }
+
+  .card {
+    @apply bg-surface rounded-[var(--radius-card)];
+    box-shadow: var(--shadow-card);
+  }
+
+  .num { font-variant-numeric: tabular-nums; }
+
+  .label { @apply block text-[0.8125rem] font-medium text-ink-soft mb-1.5; }
+  .field {
+    @apply w-full rounded-xl bg-surface px-3.5 py-3 text-[1rem] text-ink placeholder:text-faint;
+    border: 1px solid var(--color-line-strong);
+    transition: border-color 120ms ease, box-shadow 120ms ease;
+  }
+  .field:hover { border-color: rgb(18 32 26 / 0.28); }
+  .field:focus { outline: none; border-color: var(--color-accent); box-shadow: 0 0 0 4px rgb(14 122 82 / 0.14); }
+  .field[aria-invalid="true"] { border-color: var(--color-danger); }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 h-12 text-[0.9375rem] font-semibold select-none;
+    transition: transform 100ms ease-out, background-color 120ms ease, opacity 120ms ease;
+  }
+  .btn:active:not(:disabled) { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { @apply bg-ink text-white hover:bg-ink-soft; }
+  .btn-accent { @apply bg-accent text-white hover:bg-accent-hover; }
+  .btn-quiet { @apply bg-ink/[0.06] text-ink hover:bg-ink/[0.1]; }
+  .btn-ghost { @apply text-ink-soft hover:bg-ink/[0.06]; }
+  .btn-danger { @apply bg-danger-soft text-danger hover:bg-[#fbdcd8]; }
+  .btn-sm { @apply h-9 px-3.5 text-[0.875rem]; }
+
+  .eyebrow { @apply text-[0.75rem] font-semibold uppercase text-muted; letter-spacing: 0.06em; }
+}
+
+/* Respect accessibility preferences */
+@media (prefers-reduced-transparency: reduce) {
+  .glass { background: #fafaf7; backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+@media (prefers-contrast: more) {
+  .glass { background: #ffffff; border-color: var(--color-ink); }
+  .card { border: 1px solid var(--color-ink); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; }
+}
+
+.pb-safe { padding-bottom: max(env(safe-area-inset-bottom), 0px); }
