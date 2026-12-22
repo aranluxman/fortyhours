@@ -9,14 +9,17 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'npm
 
 const GOAL = 40
 const COOLDOWN_SECONDS = 60
-const ALLOWED_ORIGIN = Deno.env.get('FH_ALLOWED_ORIGIN') ?? '*'
-const cors = {
-  'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+// Only our own site (and local dev) may call this from a browser.
+const ALLOWED_ORIGINS = [Deno.env.get('FH_ALLOWED_ORIGIN') || 'https://fortyhours.pages.dev', 'http://localhost:5173']
+function corsFor(req: Request): Record<string, string> {
+  const origin = req.headers.get('Origin') ?? ''
+  return {
+    ...(ALLOWED_ORIGINS.includes(origin) ? { 'Access-Control-Allow-Origin': origin } : {}),
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Vary': 'Origin',
+  }
 }
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 
 type Profile = {
   id: string; full_name: string; school: string; student_number: string
@@ -295,6 +298,10 @@ async function sendEmail(opts: { to: string[]; cc?: string[]; subject: string; h
 
 // ---------------------------------------------------------------- handler
 Deno.serve(async (req) => {
+  const cors = corsFor(req)
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
+
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
 
