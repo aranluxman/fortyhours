@@ -8,6 +8,7 @@ import { useAuth } from '../lib/auth'
 import { plural } from '../lib/hours'
 import { usePageTitle } from '../lib/usePageTitle'
 import { useToast } from '../components/Toast'
+import PageHeader from '../components/PageHeader'
 import Spinner from '../components/Spinner'
 
 const INTERESTS = ['Animals', 'Sports & coaching', 'Seniors', 'Environment', 'Tech help', 'Arts & music', 'Kids & tutoring', 'Food security', 'Health care', 'Events']
@@ -80,9 +81,9 @@ export default function Discover() {
 
   return (
     <div>
-      <p className="eyebrow flex items-center gap-1.5"><Sparkles className="size-3.5" /> AI opportunity finder</p>
-      <h1 className="mt-1 text-[2rem] font-bold">Find your next shift</h1>
-      <p className="mt-1 max-w-xl text-muted">Tell us where you live and what you’re into. We’ll suggest five kinds of roles and how to find them.</p>
+      <PageHeader eyebrow="AI opportunity finder" icon={Sparkles} title="Find your next shift">
+        Tell us where you live and what you’re into. We’ll suggest five kinds of roles and how to find them.
+      </PageHeader>
 
       <form onSubmit={(e) => { e.preventDefault(); find() }} className="card mt-6 space-y-5 p-5 sm:p-7" noValidate>
         <div>
@@ -99,8 +100,7 @@ export default function Discover() {
             {INTERESTS.map((i) => {
               const on = picked.includes(i)
               return (
-                <button key={i} type="button" onClick={() => toggle(i)} aria-pressed={on}
-                  className={`h-9 rounded-full px-3.5 text-[0.875rem] font-semibold transition active:scale-95 ${on ? 'bg-ink text-white' : 'bg-ink/[0.06] text-ink-soft hover:bg-ink/[0.1]'}`}>
+                <button key={i} type="button" onClick={() => toggle(i)} aria-pressed={on} className="chip">
                   {i}
                 </button>
               )
@@ -112,7 +112,7 @@ export default function Discover() {
 
         {error && !result && <ErrorNote text={error} />}
 
-        <button type="submit" disabled={loading} className="btn btn-primary w-full sm:w-auto">
+        <button type="submit" disabled={loading} aria-busy={loading} className="btn btn-primary w-full sm:w-auto">
           {loading ? <><Spinner /> Finding ideas…</> : <><Search className="size-4" /> Find opportunities</>}
         </button>
       </form>
@@ -127,7 +127,7 @@ export default function Discover() {
             <p className="text-[0.9375rem]"><strong>Suggestions, not real listings.</strong> {result.disclaimer.replace(/^AI suggestions, not real listings\.\s*/, '')}</p>
           </div>
 
-          <ol className="mt-5 grid gap-4 md:grid-cols-2">
+          <ol className="mt-5 grid gap-4 md:grid-cols-2 md:gap-6">
             {result.suggestions.map((s, i) => (
               <motion.li key={s.title + i} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
                 transition={{ type: 'spring', bounce: 0, duration: 0.45, delay: i * 0.06 }}
@@ -181,7 +181,7 @@ function ErrorNote({ text }) {
 
 function Skeletons() {
   return (
-    <div className="mt-8 grid gap-4 md:grid-cols-2" aria-hidden="true">
+    <div className="mt-8 grid gap-4 md:grid-cols-2 md:gap-6" aria-hidden="true">
       {Array.from({ length: 4 }).map((_, i) => (
         <div key={i} className="card animate-pulse p-6">
           <div className="size-8 rounded-full bg-ink/[0.06]" />

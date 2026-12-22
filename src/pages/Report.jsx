@@ -4,9 +4,13 @@ import { Download, Send, School, Hash, GraduationCap, UserRound, Mail, CheckCirc
 import { callFunction } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { useActivities } from '../lib/activities'
-import { formatHours, hoursLeft, plural, GOAL_HOURS } from '../lib/hours'
+import { formatHours, hoursLeft, missingSupervisor, plural, GOAL_HOURS } from '../lib/hours'
 import { usePageTitle } from '../lib/usePageTitle'
 import { useToast } from '../components/Toast'
+import ErrorCard from '../components/ErrorCard'
+import PageHeader from '../components/PageHeader'
+import PdfPreview from '../components/PdfPreview'
+import { FormSkeleton } from '../components/Skeleton'
 import Spinner from '../components/Spinner'
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
@@ -14,32 +18,70 @@ const TONES = { error: 'bg-danger-soft text-danger', notice: 'bg-amber-soft text
 const THIS_YEAR = new Date().getFullYear()
 
 export default function Report() {
-  const { demo, profile, user } = useAuth()
-  const { activities, total, loading } = useActivities()
+  const { demo, profile, profileError, reloadProfile, user } = useAuth()
+  const { activities, total, loading, error, reload } = useActivities()
   usePageTitle('Report')
-  if (!profile || loading) return <div className="flex justify-center py-24 text-muted"><Spinner /></div>
 
   return (
     <div>
-      <p className="eyebrow flex items-center gap-1.5"><FileText className="size-3.5" /> Report</p>
-      <h1 className="mt-1 text-[2rem] font-bold">Send your summary</h1>
-      <p className="mt-1 max-w-xl text-muted">A PDF of every activity, formatted for your guidance office, with space for signatures.</p>
+      <PageHeader eyebrow="Report" icon={FileText} title="Send your summary">
+        A PDF of every activity, formatted for your guidance office, with space for signatures.
+      </PageHeader>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_1.1fr]">
-        <SummaryCard demo={demo} profile={profile} email={user.email} total={total} count={activities.length} />
-        <DetailsCard profile={profile} email={user.email} />
-      </div>
+      {profileError || (error && activities.length === 0) ? (
+        <ErrorCard text={profileError || error} onRetry={() => { reloadProfile(); reload() }} />
+      ) : !profile || loading ? (
+        <div className="mt-6 grid gap-4 md:gap-6 lg:grid-cols-[1.5fr_1fr]"><FormSkeleton fields={4} /><FormSkeleton fields={4} /></div>
+      ) : (
+        <div className="mt-6 grid items-start gap-4 md:gap-6 lg:grid-cols-[1.5fr_1fr]">
+          <SummaryCard demo={demo} profile={profile} email={user.email} total={total} activities={activities} />
+          <DetailsCard profile={profile} email={user.email} />
+        </div>
+      )}
     </div>
   )
 }
 
-function SummaryCard({ demo, profile, email, total, count }) {
+/** What guidance needs. Each gap links straight to the place that fixes it. */
+function Checklist({ profile, activities }) {
+  const unsigned = activities.filter(missingSupervisor)
+  const items = [
+    { label: 'Your name', ok: Boolean(profile.full_name), field: 'full_name' },
+    { label: 'School', ok: Boolean(profile.school), field: 'school' },
+    { label: 'Student number', ok: Boolean(profile.student_number), field: 'student_number' },
+    {
+      label: 'All supervisors', ok: activities.length > 0 && unsigned.length === 0,
+      to: activities.length === 0 ? '/log' : `/log/${unsigned[0]?.id}`,
+      fix: activities.length === 0 ? 'Log hours' : `Add (${unsigned.length} missing)`,
+    },
+  ]
+  const fixStyle = 'ml-auto shrink-0 rounded-lg px-2 py-1.5 text-[0.8125rem] font-semibold text-accent underline underline-offset-2 hover:text-accent-hover'
+  return (
+    <div className="mt-5">
+      <h2 className="eyebrow">Ready for guidance?</h2>
+      <ul className="mt-1.5">
+        {items.map((i) => (
+          <li key={i.label} className="flex min-h-10 items-center gap-2.5">
+            {i.ok
+              ? <CheckCircle2 className="size-5 shrink-0 text-accent" aria-label="Done:" />
+              : <span role="img" aria-label="Missing:" className="flex size-5 shrink-0 items-center justify-center"><span className="size-2.5 rounded-full bg-[#d98a1f]" /></span>}
+            <span className={i.ok ? 'text-ink-soft' : 'font-medium'}>{i.label}</span>
+            {!i.ok && (i.to
+              ? <Link to={i.to} className={fixStyle}>{i.fix}</Link>
+              : <button type="button" className={fixStyle} aria-label={`Add ${i.label.toLowerCase()}`} onClick={() => document.getElementById(i.field)?.focus()}>Add</button>)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function SummaryCard({ demo, profile, email, total, activities }) {
   const toast = useToast()
   const [busy, setBusy] = useState(null)
   const [includeGuidance, setIncludeGuidance] = useState(false)
   const [message, setMessage] = useState(null)
   const done = total >= GOAL_HOURS
-  const missing = [!profile.full_name && 'name', !profile.school && 'school', !profile.student_number && 'student number'].filter(Boolean)
 
   async function download() {
     setBusy('pdf'); setMessage(null)
@@ -75,27 +117,29 @@ function SummaryCard({ demo, profile, email, total, count }) {
 
   return (
     <section className="card flex flex-col p-5 sm:p-7">
-      <div className={`rounded-2xl p-5 ${done ? 'bg-accent-soft' : 'bg-paper'}`}>
-        <p className="eyebrow">Total hours</p>
-        <p className="num mt-1 text-[2.75rem] font-bold leading-none tracking-[-0.03em]">
-          <span className={done ? 'text-accent' : ''}>{formatHours(total)}</span>
-          <span className="ml-1.5 text-[1.0625rem] font-medium tracking-normal text-muted">of {GOAL_HOURS}</span>
-        </p>
-        <p className="mt-2 text-[0.9375rem] text-ink-soft">
-          {plural(count, 'activity', 'activities')} · {done ? 'Requirement complete' : `${plural(hoursLeft(total), 'hour')} to go`}
-        </p>
-        {profile.congrats_sent_at && (
-          <p className="mt-3 flex items-center gap-1.5 text-[0.8125rem] font-medium text-accent">
-            <CheckCircle2 className="size-4" /> Congrats email sent {new Date(profile.congrats_sent_at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
-          </p>
-        )}
+      <div className="grid gap-6 lg:grid-cols-[1fr_1.05fr]">
+        <div>
+          <div className={`rounded-2xl p-5 ${done ? 'bg-accent-soft' : 'bg-paper'}`}>
+            <p className="eyebrow">Total hours</p>
+            <p className="num mt-1 text-[2.75rem] font-bold leading-none tracking-[-0.03em]">
+              <span className={done ? 'text-accent' : ''}>{formatHours(total)}</span>
+              <span className="ml-1.5 text-[1.0625rem] font-medium tracking-normal text-muted">of {GOAL_HOURS}</span>
+            </p>
+            <p className="mt-2 text-[0.9375rem] text-ink-soft">
+              {plural(activities.length, 'activity', 'activities')} · {done ? 'Requirement complete' : `${plural(hoursLeft(total), 'hour')} to go`}
+            </p>
+            {profile.congrats_sent_at && (
+              <p className="mt-3 flex items-center gap-1.5 text-[0.8125rem] font-medium text-accent">
+                <CheckCircle2 className="size-4" /> Congrats email sent {new Date(profile.congrats_sent_at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
+              </p>
+            )}
+          </div>
+          <Checklist profile={profile} activities={activities} />
+        </div>
+        <div className="hidden lg:block">
+          <PdfPreview profile={profile} email={email} activities={activities} total={total} />
+        </div>
       </div>
-
-      {missing.length > 0 && (
-        <p className="mt-4 rounded-xl bg-amber-soft px-3.5 py-2.5 text-[0.875rem] text-amber">
-          Add your {missing.join(', ')} so guidance can match the PDF to you.
-        </p>
-      )}
 
       <div className="mt-5 grid gap-3 sm:grid-cols-2" title={demo ? 'Sign up to download your real summary' : undefined}>
         <button onClick={download} disabled={demo || !!busy} aria-busy={busy === 'pdf'} className="btn btn-quiet">
@@ -148,16 +192,21 @@ function DetailsCard({ profile, email }) {
   const toast = useToast()
   const [v, setV] = useState(() => toForm(profile))
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(null) // { field, text }
   const set = (k) => (e) => setV((x) => ({ ...x, [k]: e.target.value }))
   const dirty = Object.keys(v).some((k) => String(profile[k] ?? '') !== v[k])
 
+  function fail(field, text) {
+    setError({ field, text })
+    document.getElementById(field)?.focus()
+  }
+
   async function save(e) {
     e.preventDefault()
-    setError('')
+    setError(null)
     const gy = v.graduation_year ? Number(v.graduation_year) : null
-    if (gy !== null && (!Number.isInteger(gy) || gy < 2020 || gy > 2045)) return setError('Graduation year should look like 2029.')
-    if (v.guidance_email && !EMAIL_RE.test(v.guidance_email.trim())) return setError('That guidance email doesn’t look right.')
+    if (gy !== null && (!Number.isInteger(gy) || gy < 2020 || gy > 2045)) return fail('graduation_year', 'Graduation year should look like 2029.')
+    if (v.guidance_email && !EMAIL_RE.test(v.guidance_email.trim())) return fail('guidance_email', 'That email doesn’t look right. Check for a typo.')
     setSaving(true)
     try {
       setV(toForm(await updateProfile({
@@ -169,7 +218,7 @@ function DetailsCard({ profile, email }) {
       })))
       toast('Details saved')
     } catch (err) {
-      setError(err.message)
+      setError({ text: err.message })
     } finally {
       setSaving(false)
     }
@@ -183,11 +232,13 @@ function DetailsCard({ profile, email }) {
         <Input id="full_name" label="Full name" icon={UserRound} value={v.full_name} onChange={set('full_name')} autoComplete="name" maxLength={120} className="sm:col-span-2" />
         <Input id="school" label="School" icon={School} value={v.school} onChange={set('school')} placeholder="Bill Crothers Secondary School" maxLength={160} className="sm:col-span-2" />
         <Input id="student_number" label="Student number" icon={Hash} value={v.student_number} onChange={set('student_number')} inputMode="numeric" maxLength={32} placeholder="Optional" />
-        <Input id="graduation_year" label="Graduation year" icon={GraduationCap} value={v.graduation_year} onChange={set('graduation_year')} inputMode="numeric" maxLength={4} placeholder={String(THIS_YEAR + 3)} />
+        <Input id="graduation_year" label="Graduation year" icon={GraduationCap} value={v.graduation_year} onChange={set('graduation_year')} inputMode="numeric" maxLength={4} placeholder={String(THIS_YEAR + 3)}
+          error={error?.field === 'graduation_year' ? error.text : ''} />
         <Input id="guidance_email" label="Guidance counsellor email" icon={Mail} type="email" value={v.guidance_email} onChange={set('guidance_email')} placeholder="Optional" className="sm:col-span-2"
+          error={error?.field === 'guidance_email' ? error.text : ''}
           hint={sameEmail(v.guidance_email, email) ? 'This is your own email. Add your counsellor’s school email instead.' : ''} />
       </div>
-      {error && <p role="alert" className="mt-4 rounded-xl bg-danger-soft px-3.5 py-2.5 text-[0.875rem] text-danger">{error}</p>}
+      {error && !error.field && <p role="alert" className="mt-4 rounded-xl bg-danger-soft px-3.5 py-2.5 text-[0.875rem] text-danger">{error.text}</p>}
       <div className="mt-5 flex justify-end">
         <button type="submit" disabled={saving || !dirty} aria-busy={saving} className="btn btn-primary">{saving ? <><Spinner /> Saving…</> : 'Save details'}</button>
       </div>
@@ -195,15 +246,16 @@ function DetailsCard({ profile, email }) {
   )
 }
 
-function Input({ id, label, icon: Icon, className = '', hint = '', ...props }) {
+function Input({ id, label, icon: Icon, className = '', hint = '', error = '', ...props }) {
+  const note = error || hint
   return (
     <div className={className}>
       <label htmlFor={id} className="label">{label}</label>
       <div className="relative">
         <Icon className="pointer-events-none absolute left-3.5 top-1/2 size-4.5 -translate-y-1/2 text-faint" />
-        <input id={id} className="field pl-10" aria-describedby={hint ? `${id}-hint` : undefined} {...props} />
+        <input id={id} className="field pl-10" aria-invalid={error ? true : undefined} aria-describedby={note ? `${id}-note` : undefined} {...props} />
       </div>
-      {hint && <p id={`${id}-hint`} className="mt-1.5 text-[0.8125rem] text-amber">{hint}</p>}
+      {note && <p id={`${id}-note`} role={error ? 'alert' : undefined} className={`mt-1.5 text-[0.8125rem] ${error ? 'text-danger' : 'text-amber'}`}>{note}</p>}
     </div>
   )
 }

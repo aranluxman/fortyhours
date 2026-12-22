@@ -32,3 +32,15 @@ export function formatDate(iso, opts = { month: 'short', day: 'numeric', year: '
   const [y, m, d] = iso.split('-').map(Number)
   return new Date(y, m - 1, d).toLocaleDateString('en-CA', opts)
 }
+
+/** The 10/20/30/40-hour mark a save just crossed, or 0 if none. */
+export function crossedMark(before, after) {
+  const mark = Math.min(Math.floor(after / 10) * 10, GOAL_HOURS)
+  return mark > 0 && before < mark ? mark : 0
+}
+
+/** True when guidance would have nobody to contact about this activity. */
+export const missingSupervisor = (a) => !a.supervisor_name && !a.supervisor_email
+
+/** Same organization, however it was typed. */
+export const orgKey = (name) => name.trim().toLowerCase()
