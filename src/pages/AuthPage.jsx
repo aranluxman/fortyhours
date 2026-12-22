@@ -1,7 +1,7 @@
-import { useState } from 'react'
-import { Navigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'motion/react'
-import { Mail, ArrowRight, Sparkles, FileText, Clock } from 'lucide-react'
+import { Mail, ArrowRight, Sparkles, FileText, Clock, Play } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { friendlyAuthError } from '../lib/authErrors'
@@ -13,8 +13,10 @@ import Spinner from '../components/Spinner'
 const spring = { type: 'spring', bounce: 0, duration: 0.35 }
 
 export default function AuthPage() {
-  const { user, loading } = useAuth()
-  const [mode, setMode] = useState('signin') // signin | signup
+  const { user, loading, demo, startDemo, exitDemo } = useAuth()
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const [mode, setMode] = useState(params.get('mode') === 'signup' ? 'signup' : 'signin')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -24,7 +26,10 @@ export default function AuthPage() {
 
   usePageTitle(mode === 'signup' ? 'Create account' : 'Sign in')
 
-  if (!loading && user) return <Navigate to="/" replace />
+  // Coming here from the demo banner ends the demo.
+  useEffect(() => { exitDemo() }, [exitDemo])
+
+  if (!loading && user && !demo) return <Navigate to="/" replace />
 
   const redirectTo = `${window.location.origin}/`
 
@@ -176,6 +181,11 @@ export default function AuthPage() {
                   {busy === 'link' ? <><Spinner /> Sending link…</> : <><Mail className="size-4" /> Email me a sign-in link</>}
                 </button>
                 <p className="mt-3 text-center text-[0.8125rem] text-faint">No password needed. We’ll send a one-time link.</p>
+
+                <button type="button" onClick={() => { startDemo(); navigate('/') }} className="btn btn-outline mt-4 w-full">
+                  <Play className="size-4" /> Try the demo
+                </button>
+                <p className="mt-2 text-center text-[0.8125rem] text-muted">Look around with sample data. No account needed.</p>
               </motion.div>
             )}
           </AnimatePresence>

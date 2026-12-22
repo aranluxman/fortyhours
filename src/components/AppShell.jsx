@@ -13,13 +13,24 @@ const tabs = [
 ]
 
 export default function AppShell() {
-  const { profile, profileLoading, user, signOut } = useAuth()
+  const { demo, profile, profileLoading, user, signOut } = useAuth()
   const location = useLocation()
   const name = profile?.full_name || user?.user_metadata?.full_name || user?.email || ''
   const initials = name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((s) => s[0]?.toUpperCase()).join('')
 
   return (
     <div className="min-h-dvh">
+      {demo && (
+        <div className="bg-ink text-white" role="region" aria-label="Demo mode">
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2 sm:px-6">
+            <p className="text-[0.8125rem] leading-snug text-white/85">
+              <strong className="text-white">Demo mode.</strong> Nothing is saved. Create an account to keep your hours.
+            </p>
+            <Link to="/login?mode=signup" className="btn btn-sm shrink-0 bg-mint text-ink hover:bg-white">Sign up</Link>
+          </div>
+        </div>
+      )}
+
       {/* Top bar: translucent, content scrolls beneath it */}
       <header className="glass glass-top sticky top-0 z-30">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
@@ -48,7 +59,7 @@ export default function AppShell() {
                 {initials || '?'}
               </span>
             )}
-            <button onClick={signOut} className="btn btn-ghost btn-sm !px-2.5" aria-label="Sign out" title="Sign out">
+            <button onClick={signOut} className="btn btn-ghost btn-sm !px-2.5" aria-label={demo ? 'Leave the demo' : 'Sign out'} title={demo ? 'Leave the demo' : 'Sign out'}>
               <LogOut className="size-4.5" />
             </button>
           </div>

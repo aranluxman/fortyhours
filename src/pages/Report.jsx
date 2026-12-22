@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Download, Send, School, Hash, GraduationCap, UserRound, Mail, CheckCircle2, FileText } from 'lucide-react'
 import { callFunction } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
@@ -13,7 +14,7 @@ const TONES = { error: 'bg-danger-soft text-danger', notice: 'bg-amber-soft text
 const THIS_YEAR = new Date().getFullYear()
 
 export default function Report() {
-  const { profile, user } = useAuth()
+  const { demo, profile, user } = useAuth()
   const { activities, total, loading } = useActivities()
   usePageTitle('Report')
   if (!profile || loading) return <div className="flex justify-center py-24 text-muted"><Spinner /></div>
@@ -25,14 +26,14 @@ export default function Report() {
       <p className="mt-1 max-w-xl text-muted">A PDF of every activity, formatted for your guidance office, with space for signatures.</p>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_1.1fr]">
-        <SummaryCard profile={profile} email={user.email} total={total} count={activities.length} />
+        <SummaryCard demo={demo} profile={profile} email={user.email} total={total} count={activities.length} />
         <DetailsCard profile={profile} email={user.email} />
       </div>
     </div>
   )
 }
 
-function SummaryCard({ profile, email, total, count }) {
+function SummaryCard({ demo, profile, email, total, count }) {
   const toast = useToast()
   const [busy, setBusy] = useState(null)
   const [includeGuidance, setIncludeGuidance] = useState(false)
@@ -96,18 +97,18 @@ function SummaryCard({ profile, email, total, count }) {
         </p>
       )}
 
-      <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        <button onClick={download} disabled={!!busy} aria-busy={busy === 'pdf'} className="btn btn-quiet">
+      <div className="mt-5 grid gap-3 sm:grid-cols-2" title={demo ? 'Sign up to download your real summary' : undefined}>
+        <button onClick={download} disabled={demo || !!busy} aria-busy={busy === 'pdf'} className="btn btn-quiet">
           {busy === 'pdf' ? <><Spinner /> Making PDF…</> : <><Download className="size-4" /> Download PDF</>}
         </button>
-        <button onClick={sendEmail} disabled={!!busy} aria-busy={busy === 'email'} className="btn btn-accent">
+        <button onClick={sendEmail} disabled={demo || !!busy} aria-busy={busy === 'email'} className="btn btn-accent">
           {busy === 'email' ? <><Spinner /> Sending…</> : <><Send className="size-4" /> Email it to me</>}
         </button>
       </div>
 
       <label className={`mt-4 flex items-start gap-3 rounded-xl p-3 ${guidance ? 'cursor-pointer hover:bg-paper' : ''}`}>
         <input type="checkbox" className="mt-0.5 size-4.5 accent-[var(--color-accent)]" checked={includeGuidance && Boolean(guidance)}
-          disabled={!guidance} onChange={(e) => setIncludeGuidance(e.target.checked)} />
+          disabled={demo || !guidance} onChange={(e) => setIncludeGuidance(e.target.checked)} />
         <span className="text-[0.9375rem]">
           <span className="font-medium">Also send to my guidance counsellor</span>
           <span className="block text-[0.8125rem] text-muted">
@@ -116,7 +117,11 @@ function SummaryCard({ profile, email, total, count }) {
         </span>
       </label>
 
-      <p className="mt-2 px-3 text-[0.8125rem] text-faint">Goes to {email}. When you reach 40 hours we’ll email it automatically.</p>
+      <p className="mt-2 px-3 text-[0.8125rem] text-muted">
+        {demo
+          ? <><Link to="/login?mode=signup" className="font-semibold text-accent underline underline-offset-2">Sign up</Link> to download your real summary.</>
+          : `Goes to ${email}. When you reach 40 hours we’ll email it automatically.`}
+      </p>
 
       {message && (
         <p role={message.tone === 'success' ? 'status' : 'alert'}

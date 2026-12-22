@@ -3,21 +3,25 @@ import { Link } from 'react-router-dom'
 import { motion, useReducedMotion } from 'motion/react'
 import { Sparkles, MapPin, Info, Search, Footprints, RotateCcw, Plus, Copy } from 'lucide-react'
 import { callFunction } from '../lib/supabase'
+import { demoSuggestions } from '../lib/demo'
+import { useAuth } from '../lib/auth'
 import { plural } from '../lib/hours'
 import { usePageTitle } from '../lib/usePageTitle'
 import { useToast } from '../components/Toast'
 import Spinner from '../components/Spinner'
 
 const INTERESTS = ['Animals', 'Sports & coaching', 'Seniors', 'Environment', 'Tech help', 'Arts & music', 'Kids & tutoring', 'Food security', 'Health care', 'Events']
-const STORE = 'fh-discover'
+const DEMO_START = { city: 'Markham', picked: ['Sports & coaching', 'Seniors'] }
 
-function loadSaved() {
-  try { return JSON.parse(sessionStorage.getItem(STORE)) ?? {} } catch { return {} }
+function loadSaved(key) {
+  try { return JSON.parse(sessionStorage.getItem(key)) ?? {} } catch { return {} }
 }
 
 export default function Discover() {
   usePageTitle('Discover')
-  const saved = loadSaved()
+  const { demo, user } = useAuth()
+  const store = `fh-discover:${user.id}` // per student, in case a tab is shared
+  const [saved] = useState(() => (demo ? DEMO_START : loadSaved(store)))
   const [city, setCity] = useState(saved.city ?? localStorage.getItem('fh-city') ?? '')
   const [picked, setPicked] = useState(saved.picked ?? [])
   const [extra, setExtra] = useState(saved.extra ?? '')
@@ -40,13 +44,16 @@ export default function Discover() {
     setLoading(true)
     setResult(null)
     try {
-      const res = await callFunction('fh-find-opportunities', { city: city.trim(), interests, exclude })
+      const res = demo
+        ? await demoSuggestions(city.trim())
+        : await callFunction('fh-find-opportunities', { city: city.trim(), interests, exclude })
       // Remember everything shown for this search, so a third try is different too.
       const next = { ...res, city: city.trim(), shown: [...exclude, ...res.suggestions.map((s) => s.title)].slice(-20) }
       setResult(next)
       setFresh((n) => n + 1)
+      if (demo) return // the demo saves nothing
       localStorage.setItem('fh-city', city.trim())
-      sessionStorage.setItem(STORE, JSON.stringify({ city, picked, extra, result: next }))
+      sessionStorage.setItem(store, JSON.stringify({ city, picked, extra, result: next }))
     } catch (err) {
       setResult(previous) // keep the ideas they already had
       setError(err.message)
@@ -157,7 +164,11 @@ export default function Discover() {
             ))}
           </ol>
           {error && <div className="mt-5"><ErrorNote text={error} /></div>}
-          <button type="button" onClick={() => find(result.shown ?? result.suggestions.map((s) => s.title))} className="btn btn-quiet mt-5"><RotateCcw className="size-4" /> Get different ideas</button>
+          {demo ? (
+            <p className="mt-5 text-[0.9375rem] text-muted">
+              These are samples. <Link to="/login?mode=signup" className="font-semibold text-accent underline underline-offset-2">Sign up</Link> to get fresh AI ideas for your own interests.
+            </p>
+          ) : <button type="button" onClick={() => find(result.shown ?? result.suggestions.map((s) => s.title))} className="btn btn-quiet mt-5"><RotateCcw className="size-4" /> Get different ideas</button>}
         </section>
       )}
     </div>

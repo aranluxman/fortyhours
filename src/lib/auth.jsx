@@ -1,12 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
+import { DEMO_PROFILE, DEMO_USER } from './demo'
 
 const AuthContext = createContext(null)
+const DEMO_KEY = 'fh-demo' // kept for this tab only, so a refresh stays in the demo
 const NOT_LOADED = { userId: null, profile: null, error: '' }
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(undefined) // undefined = still checking
   const [loaded, setLoaded] = useState(NOT_LOADED) // the profile, and whose it is
+  const [demoOn, setDemoOn] = useState(() => sessionStorage.getItem(DEMO_KEY) === '1')
+  const [demoProfile, setDemoProfile] = useState(DEMO_PROFILE)
 
   useEffect(() => {
     let alive = true
@@ -53,8 +57,43 @@ export function AuthProvider({ children }) {
     return data
   }, [userId])
 
-  const value = useMemo(
+  const startDemo = useCallback(() => {
+    sessionStorage.setItem(DEMO_KEY, '1')
+    setDemoProfile(DEMO_PROFILE)
+    setDemoOn(true)
+  }, [])
+  const exitDemo = useCallback(() => {
+    sessionStorage.removeItem(DEMO_KEY)
+    setDemoOn(false)
+  }, [])
+
+  // A real session always wins over the demo.
+  const demo = demoOn && session === null
+
+  const demoValue = useMemo(() => ({
+    demo: true,
+    session: null,
+    user: DEMO_USER,
+    loading: false,
+    profile: demoProfile,
+    profileLoading: false,
+    profileError: '',
+    updateProfile: async (values) => {
+      const next = { ...demoProfile, ...values }
+      setDemoProfile(next)
+      return next
+    },
+    reloadProfile: async () => {},
+    signOut: exitDemo,
+    startDemo,
+    exitDemo,
+  }), [demoProfile, startDemo, exitDemo])
+
+  const realValue = useMemo(
     () => ({
+      demo: false,
+      startDemo,
+      exitDemo,
       session,
       user,
       loading: session === undefined,
@@ -65,10 +104,10 @@ export function AuthProvider({ children }) {
       reloadProfile: loadProfile,
       signOut: () => supabase.auth.signOut(),
     }),
-    [session, user, userId, loaded.userId, mine, updateProfile, loadProfile],
+    [session, user, userId, loaded.userId, mine, updateProfile, loadProfile, startDemo, exitDemo],
   )
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={demo ? demoValue : realValue}>{children}</AuthContext.Provider>
 }
 
 export function useAuth() {
