@@ -2,14 +2,16 @@ import { Link } from 'react-router-dom'
 import { AnimatePresence } from 'motion/react'
 import { Plus, ListChecks } from 'lucide-react'
 import { useActivities } from '../lib/activities'
-import { formatHours } from '../lib/hours'
+import { formatHours, plural } from '../lib/hours'
+import { usePageTitle } from '../lib/usePageTitle'
 import { useToast } from '../components/Toast'
 import ActivityRow from '../components/ActivityRow'
-import Spinner from '../components/Spinner'
+import { Bone, RowsSkeleton } from '../components/Skeleton'
 
 export default function Activities() {
   const { activities, loading, error, remove, total, reload } = useActivities()
   const toast = useToast()
+  usePageTitle('Activities')
 
   async function onDelete(id) {
     try {
@@ -38,15 +40,17 @@ export default function Activities() {
       <div className="flex items-end justify-between gap-4">
         <div>
           <h1 className="text-[2rem] font-bold">Activities</h1>
-          <p className="mt-1 text-muted num">
-            {activities.length} {activities.length === 1 ? 'activity' : 'activities'} · {formatHours(total)} hours total
-          </p>
+          {loading ? (
+            <Bone className="mt-2 h-4 w-48" />
+          ) : !error && (
+            <p className="num mt-1 text-muted">{plural(activities.length, 'activity', 'activities')} · {plural(total, 'hour')} total</p>
+          )}
         </div>
         <Link to="/log" className="btn btn-accent btn-sm hidden sm:inline-flex"><Plus className="size-4" /> Log hours</Link>
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-20 text-muted"><Spinner /></div>
+        <div className="mt-6" role="status" aria-label="Loading your activities"><RowsSkeleton /></div>
       ) : error ? (
         <div className="card mt-6 p-6 text-center">
           <p className="text-danger">{error}</p>

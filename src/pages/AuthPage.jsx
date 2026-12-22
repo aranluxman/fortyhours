@@ -5,6 +5,7 @@ import { Mail, ArrowRight, Sparkles, FileText, Clock } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { friendlyAuthError } from '../lib/authErrors'
+import { usePageTitle } from '../lib/usePageTitle'
 import { LogoMark } from '../components/Logo'
 import ProgressRing from '../components/ProgressRing'
 import Spinner from '../components/Spinner'
@@ -20,6 +21,8 @@ export default function AuthPage() {
   const [busy, setBusy] = useState(null) // 'password' | 'link'
   const [error, setError] = useState('')
   const [sent, setSent] = useState(null) // { kind: 'link' | 'confirm', email }
+
+  usePageTitle(mode === 'signup' ? 'Create account' : 'Sign in')
 
   if (!loading && user) return <Navigate to="/" replace />
 
@@ -160,8 +163,8 @@ export default function AuthPage() {
                     <p role="alert" className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-[0.875rem] text-danger">{error}</p>
                   )}
 
-                  <button type="submit" className="btn btn-primary w-full" disabled={!!busy || !email || !password}>
-                    {busy === 'password' ? <Spinner /> : <>{mode === 'signin' ? 'Sign in' : 'Create account'} <ArrowRight className="size-4" /></>}
+                  <button type="submit" className="btn btn-primary w-full" aria-busy={busy === 'password'} disabled={!!busy || !email || !password}>
+                    {busy === 'password' ? <><Spinner /> {mode === 'signin' ? 'Signing in…' : 'Creating account…'}</> : <>{mode === 'signin' ? 'Sign in' : 'Create account'} <ArrowRight className="size-4" /></>}
                   </button>
                 </form>
 
@@ -169,8 +172,8 @@ export default function AuthPage() {
                   <span className="h-px flex-1 bg-line-strong" /> or <span className="h-px flex-1 bg-line-strong" />
                 </div>
 
-                <button type="button" onClick={sendLink} className="btn btn-quiet w-full" disabled={!!busy}>
-                  {busy === 'link' ? <Spinner /> : <><Mail className="size-4" /> Email me a sign-in link</>}
+                <button type="button" onClick={sendLink} className="btn btn-quiet w-full" aria-busy={busy === 'link'} disabled={!!busy}>
+                  {busy === 'link' ? <><Spinner /> Sending link…</> : <><Mail className="size-4" /> Email me a sign-in link</>}
                 </button>
                 <p className="mt-3 text-center text-[0.8125rem] text-faint">No password needed. We’ll send a one-time link.</p>
               </motion.div>

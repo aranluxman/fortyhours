@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { Pencil, Trash2, UserRound } from 'lucide-react'
 import { formatDate, formatHours } from '../lib/hours'
+import ConfirmDelete from './ConfirmDelete'
 
 export default function ActivityRow({ activity, onDelete, compact = false }) {
   const [confirming, setConfirming] = useState(false)
@@ -46,18 +47,7 @@ export default function ActivityRow({ activity, onDelete, compact = false }) {
             </p>
           )}
           <AnimatePresence>
-            {confirming && (
-              <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
-                transition={{ type: 'spring', bounce: 0, duration: 0.3 }} className="overflow-hidden">
-                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-danger-soft p-2.5 pl-3.5">
-                  <span className="mr-auto text-[0.875rem] font-medium text-danger">Delete this activity? This can’t be undone.</span>
-                  <button onClick={() => setConfirming(false)} className="btn btn-ghost btn-sm" disabled={deleting}>Cancel</button>
-                  <button onClick={doDelete} className="btn btn-sm bg-danger text-white hover:bg-[#9a1d14]" disabled={deleting} autoFocus>
-                    {deleting ? 'Deleting…' : 'Delete'}
-                  </button>
-                </div>
-              </motion.div>
-            )}
+            {confirming && <ConfirmDelete busy={deleting} onCancel={() => setConfirming(false)} onConfirm={doDelete} />}
           </AnimatePresence>
         </div>
       </div>

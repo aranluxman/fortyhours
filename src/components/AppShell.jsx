@@ -3,6 +3,7 @@ import { motion } from 'motion/react'
 import { CircleGauge, ListChecks, Plus, Sparkles, FileText, LogOut } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { Logo } from './Logo'
+import { Bone } from './Skeleton'
 
 const tabs = [
   { to: '/', label: 'Progress', icon: CircleGauge, end: true },
@@ -12,9 +13,9 @@ const tabs = [
 ]
 
 export default function AppShell() {
-  const { profile, user, signOut } = useAuth()
+  const { profile, profileLoading, user, signOut } = useAuth()
   const location = useLocation()
-  const name = profile?.full_name || user?.email || ''
+  const name = profile?.full_name || user?.user_metadata?.full_name || user?.email || ''
   const initials = name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((s) => s[0]?.toUpperCase()).join('')
 
   return (
@@ -42,9 +43,11 @@ export default function AppShell() {
 
           <div className="flex items-center gap-2">
             <Link to="/log" className="btn btn-accent btn-sm hidden md:inline-flex"><Plus className="size-4" /> Log hours</Link>
-            <span className="flex size-9 items-center justify-center rounded-full bg-accent-soft text-[0.8125rem] font-bold text-accent" title={name}>
-              {initials || '?'}
-            </span>
+            {profileLoading ? <Bone className="size-9 !rounded-full" /> : (
+              <span className="flex size-9 items-center justify-center rounded-full bg-accent-soft text-[0.8125rem] font-bold text-accent" title={name}>
+                {initials || '?'}
+              </span>
+            )}
             <button onClick={signOut} className="btn btn-ghost btn-sm !px-2.5" aria-label="Sign out" title="Sign out">
               <LogOut className="size-4.5" />
             </button>
@@ -52,7 +55,7 @@ export default function AppShell() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 pb-32 pt-6 sm:px-6 md:pb-16 md:pt-10">
+      <main className="mx-auto max-w-5xl px-4 pb-[calc(8rem+env(safe-area-inset-bottom))] pt-6 sm:px-6 md:pb-16 md:pt-10">
         {/* Enter-only transition: never blocks input or double-mounts the next page */}
         <motion.div key={location.pathname}
           initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
@@ -80,7 +83,7 @@ function TabItem({ to, label, icon: Icon, end }) {
   return (
     <NavLink to={to} end={end}
       className={({ isActive }) =>
-        `flex w-16 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[0.6875rem] font-semibold transition-colors active:scale-95 ${isActive ? 'text-accent' : 'text-muted'}`}>
+        `flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[0.6875rem] font-semibold transition-colors active:scale-95 ${isActive ? 'text-accent' : 'text-muted'}`}>
       <Icon className="size-5.5" strokeWidth={2} />
       {label}
     </NavLink>

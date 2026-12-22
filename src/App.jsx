@@ -11,12 +11,13 @@ import Activities from './pages/Activities'
 import LogActivity from './pages/LogActivity'
 import Discover from './pages/Discover'
 import Report from './pages/Report'
+import NotFound from './pages/NotFound'
 
-function RequireAuth({ children }) {
+function SignedIn() {
   const { user, loading } = useAuth()
   if (loading) return <FullPageSpinner />
   if (!user) return <Navigate to="/login" replace />
-  return children
+  return <ActivitiesProvider key={user.id}><AppShell /></ActivitiesProvider>
 }
 
 export default function App() {
@@ -36,15 +37,15 @@ export default function App() {
         <AuthProvider>
           <Routes>
             <Route path="/login" element={<AuthPage />} />
-            <Route element={<RequireAuth><ActivitiesProvider><AppShell /></ActivitiesProvider></RequireAuth>}>
+            <Route element={<SignedIn />}>
               <Route index element={<Dashboard />} />
               <Route path="activities" element={<Activities />} />
               <Route path="log" element={<LogActivity />} />
               <Route path="log/:id" element={<LogActivity />} />
               <Route path="discover" element={<Discover />} />
               <Route path="report" element={<Report />} />
+              <Route path="*" element={<NotFound />} />
             </Route>
-            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </AuthProvider>
       </ToastProvider>

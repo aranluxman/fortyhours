@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Download, Send, School, Hash, GraduationCap, UserRound, Mail, CheckCircle2, FileText } from 'lucide-react'
-import { supabase, callFunction } from '../lib/supabase'
+import { callFunction } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { useActivities } from '../lib/activities'
-import { formatHours, GOAL_HOURS } from '../lib/hours'
+import { formatHours, hoursLeft, plural, GOAL_HOURS } from '../lib/hours'
+import { usePageTitle } from '../lib/usePageTitle'
 import { useToast } from '../components/Toast'
 import Spinner from '../components/Spinner'
 
@@ -12,8 +13,9 @@ const THIS_YEAR = new Date().getFullYear()
 
 export default function Report() {
   const { profile, user } = useAuth()
-  const { activities, total } = useActivities()
-  if (!profile) return <div className="flex justify-center py-24 text-muted"><Spinner /></div>
+  const { activities, total, loading } = useActivities()
+  usePageTitle('Report')
+  if (!profile || loading) return <div className="flex justify-center py-24 text-muted"><Spinner /></div>
 
   return (
     <div>
@@ -23,7 +25,7 @@ export default function Report() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_1.1fr]">
         <SummaryCard profile={profile} email={user.email} total={total} count={activities.length} />
-        <DetailsCard key={profile.updated_at} profile={profile} />
+        <DetailsCard profile={profile} />
       </div>
     </div>
   )
@@ -74,7 +76,7 @@ function SummaryCard({ profile, email, total, count }) {
           <span className="ml-1.5 text-[1.0625rem] font-medium tracking-normal text-muted">of {GOAL_HOURS}</span>
         </p>
         <p className="mt-2 text-[0.9375rem] text-ink-soft">
-          {count} {count === 1 ? 'activity' : 'activities'} · {done ? 'Requirement complete' : `${formatHours(Math.round((GOAL_HOURS - total) * 100) / 100)} hours to go`}
+          {plural(count, 'activity', 'activities')} · {done ? 'Requirement complete' : `${plural(hoursLeft(total), 'hour')} to go`}
         </p>
         {profile.congrats_sent_at && (
           <p className="mt-3 flex items-center gap-1.5 text-[0.8125rem] font-medium text-accent">
@@ -90,11 +92,11 @@ function SummaryCard({ profile, email, total, count }) {
       )}
 
       <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        <button onClick={download} disabled={!!busy} className="btn btn-quiet">
-          {busy === 'pdf' ? <Spinner /> : <><Download className="size-4" /> Download PDF</>}
+        <button onClick={download} disabled={!!busy} aria-busy={busy === 'pdf'} className="btn btn-quiet">
+          {busy === 'pdf' ? <><Spinner /> Making PDF…</> : <><Download className="size-4" /> Download PDF</>}
         </button>
-        <button onClick={sendEmail} disabled={!!busy} className="btn btn-accent">
-          {busy === 'email' ? <Spinner /> : <><Send className="size-4" /> Email it to me</>}
+        <button onClick={sendEmail} disabled={!!busy} aria-busy={busy === 'email'} className="btn btn-accent">
+          {busy === 'email' ? <><Spinner /> Sending…</> : <><Send className="size-4" /> Email it to me</>}
         </button>
       </div>
 
@@ -121,16 +123,18 @@ function SummaryCard({ profile, email, total, count }) {
   )
 }
 
+const toForm = (p) => ({
+  full_name: p.full_name ?? '',
+  school: p.school ?? '',
+  student_number: p.student_number ?? '',
+  graduation_year: p.graduation_year ? String(p.graduation_year) : '',
+  guidance_email: p.guidance_email ?? '',
+})
+
 function DetailsCard({ profile }) {
-  const { setProfile } = useAuth()
+  const { updateProfile } = useAuth()
   const toast = useToast()
-  const [v, setV] = useState({
-    full_name: profile.full_name ?? '',
-    school: profile.school ?? '',
-    student_number: profile.student_number ?? '',
-    graduation_year: profile.graduation_year ? String(profile.graduation_year) : '',
-    guidance_email: profile.guidance_email ?? '',
-  })
+  const [v, setV] = useState(() => toForm(profile))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const set = (k) => (e) => setV((x) => ({ ...x, [k]: e.target.value }))
@@ -143,17 +147,20 @@ function DetailsCard({ profile }) {
     if (gy !== null && (!Number.isInteger(gy) || gy < 2020 || gy > 2045)) return setError('Graduation year should look like 2029.')
     if (v.guidance_email && !EMAIL_RE.test(v.guidance_email.trim())) return setError('That guidance email doesn’t look right.')
     setSaving(true)
-    const { data, error } = await supabase.from('fh_profiles').update({
-      full_name: v.full_name.trim(),
-      school: v.school.trim(),
-      student_number: v.student_number.trim(),
-      graduation_year: gy,
-      guidance_email: v.guidance_email.trim() || null,
-    }).eq('id', profile.id).select('*').single()
-    setSaving(false)
-    if (error) return setError('Couldn’t save your details. Try again.')
-    setProfile(data)
-    toast('Details saved')
+    try {
+      setV(toForm(await updateProfile({
+        full_name: v.full_name.trim(),
+        school: v.school.trim(),
+        student_number: v.student_number.trim(),
+        graduation_year: gy,
+        guidance_email: v.guidance_email.trim() || null,
+      })))
+      toast('Details saved')
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -169,7 +176,7 @@ function DetailsCard({ profile }) {
       </div>
       {error && <p role="alert" className="mt-4 rounded-xl bg-danger-soft px-3.5 py-2.5 text-[0.875rem] text-danger">{error}</p>}
       <div className="mt-5 flex justify-end">
-        <button type="submit" disabled={saving || !dirty} className="btn btn-primary">{saving ? <Spinner /> : 'Save details'}</button>
+        <button type="submit" disabled={saving || !dirty} aria-busy={saving} className="btn btn-primary">{saving ? <><Spinner /> Saving…</> : 'Save details'}</button>
       </div>
     </form>
   )

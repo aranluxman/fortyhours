@@ -3,7 +3,8 @@ import { motion } from 'motion/react'
 import { Plus, Sparkles, FileText, ArrowRight, PartyPopper, Building2, CalendarCheck } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { useActivities } from '../lib/activities'
-import { formatHours, GOAL_HOURS } from '../lib/hours'
+import { formatHours, hoursLeft, plural, GOAL_HOURS } from '../lib/hours'
+import { usePageTitle } from '../lib/usePageTitle'
 import ProgressRing from '../components/ProgressRing'
 import ActivityRow from '../components/ActivityRow'
 import Spinner from '../components/Spinner'
@@ -12,11 +13,12 @@ export default function Dashboard() {
   const { profile } = useAuth()
   const { activities, loading, total } = useActivities()
   const firstName = (profile?.full_name || '').split(' ')[0]
-  const remaining = Math.max(0, Math.round((GOAL_HOURS - total) * 100) / 100)
+  const remaining = hoursLeft(total)
   const pct = Math.min(100, Math.round((total / GOAL_HOURS) * 100))
   const done = total >= GOAL_HOURS
   const orgs = new Set(activities.map((a) => a.organization.toLowerCase())).size
 
+  usePageTitle('Progress')
   if (loading) return <div className="flex justify-center py-24 text-muted"><Spinner /></div>
 
   return (
@@ -55,7 +57,7 @@ export default function Dashboard() {
             <p className="mt-6 text-[0.9375rem] text-ink-soft">
               {activities.length === 0
                 ? 'Log your first shift to start the ring. Not sure where to volunteer? Discover finds ideas near you.'
-                : <>About <strong className="num">{Math.ceil(remaining / 3)}</strong> more {Math.ceil(remaining / 3) === 1 ? 'shift' : 'shifts'} of 3 hours gets you there.</>}
+                : <>About <strong className="num">{plural(Math.ceil(remaining / 3), 'more shift')}</strong> of 3 hours gets you there.</>}
             </p>
           )}
 

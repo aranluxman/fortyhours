@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { motion } from 'motion/react'
 import { Sparkles, MapPin, Info, Search, Footprints, RotateCcw } from 'lucide-react'
 import { callFunction } from '../lib/supabase'
+import { usePageTitle } from '../lib/usePageTitle'
 import Spinner from '../components/Spinner'
 
 const INTERESTS = ['Animals', 'Sports & coaching', 'Seniors', 'Environment', 'Tech help', 'Arts & music', 'Kids & tutoring', 'Food security', 'Health care', 'Events']
@@ -12,6 +13,7 @@ function loadSaved() {
 }
 
 export default function Discover() {
+  usePageTitle('Discover')
   const saved = loadSaved()
   const [city, setCity] = useState(saved.city ?? localStorage.getItem('fh-city') ?? '')
   const [picked, setPicked] = useState(saved.picked ?? [])

@@ -1,9 +1,12 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams, Link } from 'react-router-dom'
-import { ArrowLeft, Building2, CalendarDays, Clock, UserRound, Mail } from 'lucide-react'
+import { AnimatePresence } from 'motion/react'
+import { ArrowLeft, Building2, CalendarDays, Clock, UserRound, Mail, Trash2 } from 'lucide-react'
 import { useActivities } from '../lib/activities'
 import { todayInToronto, formatHours } from '../lib/hours'
+import { usePageTitle } from '../lib/usePageTitle'
 import { useToast } from '../components/Toast'
+import ConfirmDelete from '../components/ConfirmDelete'
 import Spinner from '../components/Spinner'
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
@@ -22,6 +25,7 @@ export default function LogActivity() {
   const { id } = useParams()
   const { activities, loading } = useActivities()
   const existing = id ? activities.find((a) => a.id === id) : null
+  usePageTitle(!id ? 'Log hours' : loading || existing ? 'Edit activity' : 'Activity not found')
 
   if (id && loading) return <div className="flex justify-center py-20 text-muted"><Spinner /></div>
   if (id && !existing) {
@@ -40,7 +44,8 @@ export default function LogActivity() {
 function ActivityForm({ existing }) {
   const navigate = useNavigate()
   const toast = useToast()
-  const { activities, save } = useActivities()
+  const { activities, save, remove } = useActivities()
+  const [confirming, setConfirming] = useState(false)
   const [values, setValues] = useState(() =>
     existing
       ? {
@@ -104,6 +109,13 @@ function ActivityForm({ existing }) {
     }
   }
 
+  // Leave first: the row disappears from the list right away, so staying here
+  // would flash "Activity not found". A failure puts the row back and says so.
+  function onDelete() {
+    navigate('/activities')
+    remove(existing.id).then(() => toast('Activity deleted'), (err) => toast(err.message, 'error'))
+  }
+
   return (
     <div className="mx-auto max-w-xl">
       <button onClick={() => navigate(-1)} className="btn btn-ghost btn-sm -ml-3 mb-2"><ArrowLeft className="size-4" /> Back</button>
@@ -150,9 +162,8 @@ function ActivityForm({ existing }) {
         </div>
 
         <fieldset className="rounded-2xl bg-paper p-4 sm:p-5">
-          <legend className="sr-only">Supervisor</legend>
-          <p className="text-[0.9375rem] font-semibold">Supervisor</p>
-          <p className="mb-4 mt-0.5 text-[0.8125rem] text-muted">Your guidance office may contact them to confirm your hours.</p>
+          <legend className="float-left w-full text-[0.9375rem] font-semibold">Supervisor</legend>
+          <p className="clear-both mb-4 pt-0.5 text-[0.8125rem] text-muted">Your guidance office may contact them to confirm your hours.</p>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id="supervisor_name" label="Name" icon={UserRound}>
               <input id="supervisor_name" className="field pl-10" value={values.supervisor_name} onChange={set('supervisor_name')}
@@ -170,11 +181,25 @@ function ActivityForm({ existing }) {
 
         <div className="flex flex-col-reverse gap-3 pt-1 sm:flex-row sm:justify-end">
           <button type="button" onClick={() => navigate(-1)} className="btn btn-ghost">Cancel</button>
-          <button type="submit" disabled={saving} className="btn btn-accent sm:min-w-40">
-            {saving ? <Spinner /> : existing ? 'Save changes' : 'Log hours'}
+          <button type="submit" disabled={saving} aria-busy={saving} className="btn btn-accent sm:min-w-40">
+            {saving ? <><Spinner /> Saving…</> : existing ? 'Save changes' : 'Log hours'}
           </button>
         </div>
       </form>
+
+      {existing && (
+        <div className="mt-6 text-center">
+          <AnimatePresence initial={false} mode="popLayout">
+            {confirming
+              ? <ConfirmDelete key="confirm" onCancel={() => setConfirming(false)} onConfirm={onDelete} />
+              : (
+                <button key="ask" type="button" onClick={() => setConfirming(true)} className="btn btn-ghost btn-sm !text-danger">
+                  <Trash2 className="size-4" /> Delete activity
+                </button>
+              )}
+          </AnimatePresence>
+        </div>
+      )}
     </div>
   )
 }
