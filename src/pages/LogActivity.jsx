@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate, useParams, Link } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { AnimatePresence } from 'motion/react'
 import { ArrowLeft, Building2, CalendarDays, Clock, UserRound, Mail, Trash2 } from 'lucide-react'
 import { useActivities } from '../lib/activities'
@@ -14,7 +14,7 @@ const QUICK_HOURS = [1, 2, 3, 4, 6, 8]
 
 const empty = {
   organization: '',
-  activity_date: todayInToronto(),
+  activity_date: '',
   hours: '',
   description: '',
   supervisor_name: '',
@@ -43,6 +43,7 @@ export default function LogActivity() {
 
 function ActivityForm({ existing }) {
   const navigate = useNavigate()
+  const [params] = useSearchParams()
   const toast = useToast()
   const { activities, save, remove } = useActivities()
   const [confirming, setConfirming] = useState(false)
@@ -56,7 +57,7 @@ function ActivityForm({ existing }) {
           supervisor_name: existing.supervisor_name,
           supervisor_email: existing.supervisor_email,
         }
-      : empty,
+      : { ...empty, activity_date: todayInToronto(), organization: (params.get('org') ?? '').slice(0, 160) },
   )
   const [touched, setTouched] = useState({})
   const [saving, setSaving] = useState(false)
