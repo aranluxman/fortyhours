@@ -9,6 +9,7 @@ import { useToast } from '../components/Toast'
 import Spinner from '../components/Spinner'
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+const TONES = { error: 'bg-danger-soft text-danger', notice: 'bg-amber-soft text-amber', success: 'bg-accent-soft text-accent' }
 const THIS_YEAR = new Date().getFullYear()
 
 export default function Report() {
@@ -25,7 +26,7 @@ export default function Report() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_1.1fr]">
         <SummaryCard profile={profile} email={user.email} total={total} count={activities.length} />
-        <DetailsCard profile={profile} />
+        <DetailsCard profile={profile} email={user.email} />
       </div>
     </div>
   )
@@ -58,14 +59,18 @@ function SummaryCard({ profile, email, total, count }) {
   async function sendEmail() {
     setBusy('email'); setMessage(null)
     try {
-      const res = await callFunction('fh-summary', { action: 'email', include_guidance: includeGuidance })
+      const res = await callFunction('fh-summary', { action: 'email', include_guidance: includeGuidance && Boolean(guidance) })
       const text = res.cc?.length ? `Sent to ${res.to} and ${res.cc[0]}.` : `Sent to ${res.to}.`
       setMessage({ tone: 'success', text })
       toast('Summary emailed')
     } catch (e) {
-      setMessage({ tone: 'error', text: e.message })
+      // Not a failure the student can fix, so say it calmly instead of in red.
+      setMessage({ tone: e.code === 'email_not_configured' ? 'notice' : 'error', text: e.message })
     } finally { setBusy(null) }
   }
+
+  // No copy to "guidance" when it's really the student's own address.
+  const guidance = profile.guidance_email && !sameEmail(profile.guidance_email, email) ? profile.guidance_email : ''
 
   return (
     <section className="card flex flex-col p-5 sm:p-7">
@@ -100,13 +105,13 @@ function SummaryCard({ profile, email, total, count }) {
         </button>
       </div>
 
-      <label className={`mt-4 flex items-start gap-3 rounded-xl p-3 ${profile.guidance_email ? 'cursor-pointer hover:bg-paper' : 'opacity-60'}`}>
-        <input type="checkbox" className="mt-0.5 size-4.5 accent-[var(--color-accent)]" checked={includeGuidance}
-          disabled={!profile.guidance_email} onChange={(e) => setIncludeGuidance(e.target.checked)} />
+      <label className={`mt-4 flex items-start gap-3 rounded-xl p-3 ${guidance ? 'cursor-pointer hover:bg-paper' : ''}`}>
+        <input type="checkbox" className="mt-0.5 size-4.5 accent-[var(--color-accent)]" checked={includeGuidance && Boolean(guidance)}
+          disabled={!guidance} onChange={(e) => setIncludeGuidance(e.target.checked)} />
         <span className="text-[0.9375rem]">
           <span className="font-medium">Also send to my guidance counsellor</span>
           <span className="block text-[0.8125rem] text-muted">
-            {profile.guidance_email ? profile.guidance_email : 'Add their email in your details to turn this on.'}
+            {guidance || (profile.guidance_email ? 'That’s your own email. Add your counsellor’s school email to turn this on.' : 'Add their email in your details to turn this on.')}
           </span>
         </span>
       </label>
@@ -114,8 +119,8 @@ function SummaryCard({ profile, email, total, count }) {
       <p className="mt-2 px-3 text-[0.8125rem] text-faint">Goes to {email}. When you reach 40 hours we’ll email it automatically.</p>
 
       {message && (
-        <p role={message.tone === 'error' ? 'alert' : 'status'}
-          className={`mt-4 rounded-xl px-3.5 py-2.5 text-[0.875rem] ${message.tone === 'error' ? 'bg-danger-soft text-danger' : 'bg-accent-soft text-accent'}`}>
+        <p role={message.tone === 'success' ? 'status' : 'alert'}
+          className={`mt-4 rounded-xl px-3.5 py-2.5 text-[0.875rem] ${TONES[message.tone]}`}>
           {message.text}
         </p>
       )}
@@ -131,7 +136,9 @@ const toForm = (p) => ({
   guidance_email: p.guidance_email ?? '',
 })
 
-function DetailsCard({ profile }) {
+const sameEmail = (a, b) => Boolean(a && b) && a.trim().toLowerCase() === b.trim().toLowerCase()
+
+function DetailsCard({ profile, email }) {
   const { updateProfile } = useAuth()
   const toast = useToast()
   const [v, setV] = useState(() => toForm(profile))
@@ -172,7 +179,8 @@ function DetailsCard({ profile }) {
         <Input id="school" label="School" icon={School} value={v.school} onChange={set('school')} placeholder="Bill Crothers Secondary School" maxLength={160} className="sm:col-span-2" />
         <Input id="student_number" label="Student number" icon={Hash} value={v.student_number} onChange={set('student_number')} inputMode="numeric" maxLength={32} placeholder="Optional" />
         <Input id="graduation_year" label="Graduation year" icon={GraduationCap} value={v.graduation_year} onChange={set('graduation_year')} inputMode="numeric" maxLength={4} placeholder={String(THIS_YEAR + 3)} />
-        <Input id="guidance_email" label="Guidance counsellor email" icon={Mail} type="email" value={v.guidance_email} onChange={set('guidance_email')} placeholder="Optional" className="sm:col-span-2" />
+        <Input id="guidance_email" label="Guidance counsellor email" icon={Mail} type="email" value={v.guidance_email} onChange={set('guidance_email')} placeholder="Optional" className="sm:col-span-2"
+          hint={sameEmail(v.guidance_email, email) ? 'This is your own email. Add your counsellor’s school email instead.' : ''} />
       </div>
       {error && <p role="alert" className="mt-4 rounded-xl bg-danger-soft px-3.5 py-2.5 text-[0.875rem] text-danger">{error}</p>}
       <div className="mt-5 flex justify-end">
@@ -182,14 +190,15 @@ function DetailsCard({ profile }) {
   )
 }
 
-function Input({ id, label, icon: Icon, className = '', ...props }) {
+function Input({ id, label, icon: Icon, className = '', hint = '', ...props }) {
   return (
     <div className={className}>
       <label htmlFor={id} className="label">{label}</label>
       <div className="relative">
         <Icon className="pointer-events-none absolute left-3.5 top-1/2 size-4.5 -translate-y-1/2 text-faint" />
-        <input id={id} className="field pl-10" {...props} />
+        <input id={id} className="field pl-10" aria-describedby={hint ? `${id}-hint` : undefined} {...props} />
       </div>
+      {hint && <p id={`${id}-hint`} className="mt-1.5 text-[0.8125rem] text-amber">{hint}</p>}
     </div>
   )
 }

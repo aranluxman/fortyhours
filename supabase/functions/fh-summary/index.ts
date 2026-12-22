@@ -2,7 +2,8 @@
 // POST { action: 'pdf' }                       -> application/pdf download
 // POST { action: 'email', include_guidance }   -> emails the PDF to the student (+ counsellor)
 // POST { action: 'milestone' }                 -> if total >= 40 and not yet sent, emails congrats once
-// Secrets: RESEND_API_KEY, optional RESEND_FROM. Supabase provides URL/keys.
+// Secrets: RESEND_API_KEY and RESEND_FROM (an address on a domain verified in Resend).
+// Supabase provides URL/keys.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'npm:pdf-lib@1.17.1'
 
@@ -259,24 +260,37 @@ function emailHtml(kind: 'summary' | 'congrats', name: string, total: number, co
   </table></td></tr></table></body></html>`
 }
 
+// Resend's test sender (resend.dev) only delivers to the Resend account owner,
+// so it counts as "not set up": real students would never get the email.
+const EMAIL_NOT_READY = 'Email isn’t set up yet. The PDF download still works.'
+const emailReady = () => {
+  const from = Deno.env.get('RESEND_FROM') ?? ''
+  return Boolean(Deno.env.get('RESEND_API_KEY') && from.includes('@') && !/@([\w-]+\.)*resend\.dev\b/i.test(from))
+}
+
 async function sendEmail(opts: { to: string[]; cc?: string[]; subject: string; html: string; pdf: Uint8Array; filename: string }) {
-  const key = Deno.env.get('RESEND_API_KEY')
-  if (!key) return { ok: false, error: 'Email isn’t set up yet. Add RESEND_API_KEY in Supabase secrets.' }
-  const from = Deno.env.get('RESEND_FROM') ?? 'FortyHours <onboarding@resend.dev>'
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      from, to: opts.to, cc: opts.cc?.length ? opts.cc : undefined, subject: opts.subject, html: opts.html,
-      attachments: [{ filename: opts.filename, content: toBase64(opts.pdf) }],
-    }),
-  })
+  if (!emailReady()) return { ok: false, error: EMAIL_NOT_READY }
+  let res: Response
+  try {
+    res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${Deno.env.get('RESEND_API_KEY')}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: Deno.env.get('RESEND_FROM'), to: opts.to, cc: opts.cc?.length ? opts.cc : undefined, subject: opts.subject, html: opts.html,
+        attachments: [{ filename: opts.filename, content: toBase64(opts.pdf) }],
+      }),
+      signal: AbortSignal.timeout(20_000),
+    })
+  } catch (e) {
+    console.error('Resend unreachable', String(e).slice(0, 500))
+    return { ok: false, error: 'Couldn’t reach the email service. Try again in a minute.' }
+  }
   if (res.ok) return { ok: true }
   const detail = await res.text()
   console.error('Resend error', res.status, detail.slice(0, 500))
-  if (res.status === 403 && /testing emails|verify a domain/i.test(detail))
-    return { ok: false, error: 'Email is in test mode: it can only send to the Resend account owner until a domain is verified.' }
-  return { ok: false, error: 'Couldn’t send the email right now. Try again later.' }
+  // 401/403: bad key, or the sending domain isn't verified in Resend yet.
+  if (res.status === 401 || res.status === 403) return { ok: false, error: EMAIL_NOT_READY }
+  return { ok: false, error: 'Couldn’t send the email right now. Try again in a few minutes.' }
 }
 
 // ---------------------------------------------------------------- handler
@@ -319,6 +333,7 @@ Deno.serve(async (req) => {
   if (action === 'milestone') {
     if (total < GOAL) return json({ sent: false, reason: 'below_goal', total })
     if (p.congrats_sent_at) return json({ sent: false, reason: 'already_sent', total })
+    if (!emailReady()) return json({ sent: false, reason: 'email_not_configured', total })
     // Atomic claim: only one request can flip null -> now(), so the email goes out once.
     const { data: claimed } = await admin.from('fh_profiles').update({ congrats_sent_at: new Date().toISOString() })
       .eq('id', user.id).is('congrats_sent_at', null).select('id')
@@ -335,9 +350,12 @@ Deno.serve(async (req) => {
   }
 
   // action === 'email'
+  if (!emailReady()) return json({ error: EMAIL_NOT_READY, code: 'email_not_configured' }, 503)
   if (p.summary_sent_at && Date.now() - new Date(p.summary_sent_at).getTime() < COOLDOWN_SECONDS * 1000)
     return json({ error: 'You just sent one. Wait a minute before sending again.' }, 429)
-  const cc = body.include_guidance && p.guidance_email ? [p.guidance_email] : []
+  // Never send the student two copies if they typed their own email as the counsellor's.
+  const guidance = (p.guidance_email ?? '').trim()
+  const cc = body.include_guidance && guidance && guidance.toLowerCase() !== user.email.toLowerCase() ? [guidance] : []
   await admin.from('fh_profiles').update({ summary_sent_at: new Date().toISOString() }).eq('id', user.id)
   const pdf = await buildPdf(p, user.email, list)
   const r = await sendEmail({
@@ -346,7 +364,9 @@ Deno.serve(async (req) => {
   })
   if (!r.ok) {
     await admin.from('fh_profiles').update({ summary_sent_at: null }).eq('id', user.id)
-    return json({ error: r.error }, 502)
+    return r.error === EMAIL_NOT_READY
+      ? json({ error: EMAIL_NOT_READY, code: 'email_not_configured' }, 503)
+      : json({ error: r.error }, 502)
   }
   return json({ sent: true, to: user.email, cc })
 })
