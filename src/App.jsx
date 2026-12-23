@@ -1,9 +1,10 @@
+import { MotionConfig } from 'motion/react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './lib/auth'
 import { isConfigured } from './lib/supabase'
 import { ActivitiesProvider } from './lib/activities'
 import { ToastProvider } from './components/Toast'
-import { FullPageSpinner } from './components/Spinner'
+import { LogoMark } from './components/Logo'
 import AppShell from './components/AppShell'
 import AuthPage from './pages/AuthPage'
 import Dashboard from './pages/Dashboard'
@@ -11,12 +12,22 @@ import Activities from './pages/Activities'
 import LogActivity from './pages/LogActivity'
 import Discover from './pages/Discover'
 import Report from './pages/Report'
+import NotFound from './pages/NotFound'
 
-function RequireAuth({ children }) {
+function SignedIn() {
   const { user, loading } = useAuth()
-  if (loading) return <FullPageSpinner />
+  if (loading) return <Splash />
   if (!user) return <Navigate to="/login" replace />
-  return children
+  return <ActivitiesProvider key={user.id}><AppShell /></ActivitiesProvider>
+}
+
+/** Only seen for a moment while we check who is signed in. */
+function Splash() {
+  return (
+    <div className="flex min-h-dvh items-center justify-center" role="status" aria-label="Opening FortyHours">
+      <span className="animate-pulse"><LogoMark size={44} /></span>
+    </div>
+  )
 }
 
 export default function App() {
@@ -31,23 +42,25 @@ export default function App() {
     )
   }
   return (
-    <BrowserRouter>
-      <ToastProvider>
-        <AuthProvider>
-          <Routes>
-            <Route path="/login" element={<AuthPage />} />
-            <Route element={<RequireAuth><ActivitiesProvider><AppShell /></ActivitiesProvider></RequireAuth>}>
-              <Route index element={<Dashboard />} />
-              <Route path="activities" element={<Activities />} />
-              <Route path="log" element={<LogActivity />} />
-              <Route path="log/:id" element={<LogActivity />} />
-              <Route path="discover" element={<Discover />} />
-              <Route path="report" element={<Report />} />
-            </Route>
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </AuthProvider>
-      </ToastProvider>
-    </BrowserRouter>
+    <MotionConfig reducedMotion="user">
+      <BrowserRouter>
+        <ToastProvider>
+          <AuthProvider>
+            <Routes>
+              <Route path="/login" element={<AuthPage />} />
+              <Route element={<SignedIn />}>
+                <Route index element={<Dashboard />} />
+                <Route path="activities" element={<Activities />} />
+                <Route path="log" element={<LogActivity />} />
+                <Route path="log/:id" element={<LogActivity />} />
+                <Route path="discover" element={<Discover />} />
+                <Route path="report" element={<Report />} />
+                <Route path="*" element={<NotFound />} />
+              </Route>
+            </Routes>
+          </AuthProvider>
+        </ToastProvider>
+      </BrowserRouter>
+    </MotionConfig>
   )
 }

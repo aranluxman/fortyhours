@@ -16,22 +16,29 @@ export const supabase = isConfigured
 export async function callFunction(name, body, { asBlob = false } = {}) {
   const { data: { session } } = await supabase.auth.getSession()
   if (!session) throw new Error('You are signed out. Please sign in again.')
-  const res = await fetch(`${url}/functions/v1/${name}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      apikey: anonKey,
-      Authorization: `Bearer ${session.access_token}`,
-    },
-    body: JSON.stringify(body ?? {}),
-  })
+  let res
+  try {
+    res = await fetch(`${url}/functions/v1/${name}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: anonKey,
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify(body ?? {}),
+    })
+  } catch {
+    throw new Error('Can’t reach the server. Check your connection, then try again.')
+  }
   if (!res.ok) {
-    let message = `Something went wrong (${res.status}).`
+    let message = 'Something went wrong on our side. Try again in a minute.'
+    let code = ''
     try {
       const j = await res.json()
       if (j?.error) message = j.error
+      code = j?.code ?? ''
     } catch { /* not JSON */ }
-    throw new Error(message)
+    throw Object.assign(new Error(message), { code, status: res.status })
   }
   return asBlob ? res.blob() : res.json()
 }

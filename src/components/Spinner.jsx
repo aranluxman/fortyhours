@@ -6,11 +6,3 @@ export default function Spinner({ className = 'size-5' }) {
     </svg>
   )
 }
-
-export function FullPageSpinner() {
-  return (
-    <div className="flex min-h-dvh items-center justify-center text-muted">
-      <Spinner className="size-6" />
-    </div>
-  )
-}

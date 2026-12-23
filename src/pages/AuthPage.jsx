@@ -1,10 +1,11 @@
-import { useState } from 'react'
-import { Navigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'motion/react'
-import { Mail, ArrowRight, Sparkles, FileText, Clock } from 'lucide-react'
+import { Mail, ArrowRight, Sparkles, FileText, Clock, Play } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { friendlyAuthError } from '../lib/authErrors'
+import { usePageTitle } from '../lib/usePageTitle'
 import { LogoMark } from '../components/Logo'
 import ProgressRing from '../components/ProgressRing'
 import Spinner from '../components/Spinner'
@@ -12,8 +13,10 @@ import Spinner from '../components/Spinner'
 const spring = { type: 'spring', bounce: 0, duration: 0.35 }
 
 export default function AuthPage() {
-  const { user, loading } = useAuth()
-  const [mode, setMode] = useState('signin') // signin | signup
+  const { user, loading, demo, startDemo, exitDemo } = useAuth()
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const [mode, setMode] = useState(params.get('mode') === 'signup' ? 'signup' : 'signin')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -21,7 +24,12 @@ export default function AuthPage() {
   const [error, setError] = useState('')
   const [sent, setSent] = useState(null) // { kind: 'link' | 'confirm', email }
 
-  if (!loading && user) return <Navigate to="/" replace />
+  usePageTitle(mode === 'signup' ? 'Create account' : 'Sign in')
+
+  // Coming here from the demo banner ends the demo.
+  useEffect(() => { exitDemo() }, [exitDemo])
+
+  if (!loading && user && !demo) return <Navigate to="/" replace />
 
   const redirectTo = `${window.location.origin}/`
 
@@ -73,26 +81,27 @@ export default function AuthPage() {
   }
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[1.05fr_1fr]">
+    <main className="min-h-dvh lg:grid lg:grid-cols-[1.05fr_1fr]">
       {/* Brand side */}
-      <section className="relative overflow-hidden bg-ink px-6 pb-10 pt-8 text-white lg:flex lg:flex-col lg:justify-between lg:p-14">
+      <section className="relative overflow-hidden bg-ink px-5 pb-6 pt-5 text-white sm:px-8 lg:flex lg:flex-col lg:justify-between lg:p-14">
         <div className="pointer-events-none absolute -right-24 -top-24 size-[28rem] rounded-full bg-[radial-gradient(circle,rgb(61_220_151/0.22),transparent_65%)]" />
         <div className="relative flex items-center gap-2 font-semibold">
           <LogoMark size={30} />
           <span className="text-[1.0625rem]">FortyHours</span>
         </div>
 
-        <div className="relative mt-8 flex items-center gap-6 lg:mt-0 lg:flex-col lg:items-start lg:gap-10">
+        <div className="relative mt-4 flex items-center gap-6 lg:mt-0 lg:flex-col lg:items-start lg:gap-10">
           <div className="hidden lg:block">
             <DemoRing />
           </div>
           <div>
-            <h1 className="text-[2rem] font-bold sm:text-[2.5rem] lg:text-[3.25rem]">
-              Your 40 hours,
-              <br />
+            <h1 className="text-[1.75rem] font-bold sm:text-[2.25rem] lg:text-[3.25rem]">
+              Your 40 hours,{' '}
+              <br className="hidden lg:block" />
               <span className="text-mint">handled.</span>
             </h1>
-            <p className="mt-3 max-w-md text-[1.0625rem] leading-relaxed text-white/70">
+            <p className="mt-1.5 text-white/75 lg:hidden">Log shifts, find new ones, send guidance the PDF.</p>
+            <p className="mt-4 hidden max-w-md text-[1.0625rem] leading-relaxed text-white/75 lg:block">
               Every Ontario student needs 40 volunteer hours to graduate. Log each shift, find your next one, and hand
               guidance a clean summary.
             </p>
@@ -107,7 +116,7 @@ export default function AuthPage() {
       </section>
 
       {/* Form side */}
-      <section className="flex items-start justify-center px-5 py-10 lg:items-center lg:py-14">
+      <section className="flex items-start justify-center px-5 py-7 lg:items-center lg:py-14">
         <div className="w-full max-w-[25rem]">
           <AnimatePresence mode="wait" initial={false}>
             {sent ? (
@@ -146,22 +155,22 @@ export default function AuthPage() {
                   <div>
                     <label className="label" htmlFor="email">Email</label>
                     <input id="email" type="email" className="field" autoComplete="email" inputMode="email" value={email}
-                      onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" required />
+                      onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" required aria-describedby={error ? 'auth-error' : undefined} />
                   </div>
                   <div>
                     <label className="label" htmlFor="password">Password</label>
                     <input id="password" type="password" className="field" value={password}
                       autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder={mode === 'signup' ? 'At least 8 characters' : '••••••••'} required />
+                      placeholder={mode === 'signup' ? 'At least 8 characters' : ''} required aria-describedby={error ? 'auth-error' : undefined} />
                   </div>
 
                   {error && (
-                    <p role="alert" className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-[0.875rem] text-danger">{error}</p>
+                    <p id="auth-error" role="alert" className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-[0.875rem] text-danger">{error}</p>
                   )}
 
-                  <button type="submit" className="btn btn-primary w-full" disabled={!!busy || !email || !password}>
-                    {busy === 'password' ? <Spinner /> : <>{mode === 'signin' ? 'Sign in' : 'Create account'} <ArrowRight className="size-4" /></>}
+                  <button type="submit" className="btn btn-primary w-full" aria-busy={busy === 'password'} disabled={!!busy || !email || !password}>
+                    {busy === 'password' ? <><Spinner /> {mode === 'signin' ? 'Signing in…' : 'Creating account…'}</> : <>{mode === 'signin' ? 'Sign in' : 'Create account'} <ArrowRight className="size-4" /></>}
                   </button>
                 </form>
 
@@ -169,16 +178,21 @@ export default function AuthPage() {
                   <span className="h-px flex-1 bg-line-strong" /> or <span className="h-px flex-1 bg-line-strong" />
                 </div>
 
-                <button type="button" onClick={sendLink} className="btn btn-quiet w-full" disabled={!!busy}>
-                  {busy === 'link' ? <Spinner /> : <><Mail className="size-4" /> Email me a sign-in link</>}
+                <button type="button" onClick={sendLink} className="btn btn-quiet w-full" aria-busy={busy === 'link'} disabled={!!busy}>
+                  {busy === 'link' ? <><Spinner /> Sending link…</> : <><Mail className="size-4" /> Email me a sign-in link</>}
                 </button>
-                <p className="mt-3 text-center text-[0.8125rem] text-faint">No password needed. We’ll send a one-time link.</p>
+                <p className="mt-3 text-center text-[0.8125rem] text-muted">No password needed. We’ll send a one-time link.</p>
+
+                <button type="button" onClick={() => { startDemo(); navigate('/') }} className="btn btn-outline mt-4 w-full">
+                  <Play className="size-4" /> Try the demo
+                </button>
+                <p className="mt-2 text-center text-[0.8125rem] text-muted">Look around with sample data. No account needed.</p>
               </motion.div>
             )}
           </AnimatePresence>
         </div>
       </section>
-    </div>
+    </main>
   )
 }
 
@@ -188,10 +202,10 @@ function Segmented({ value, onChange }) {
     { id: 'signup', label: 'Create account' },
   ]
   return (
-    <div className="mt-6 grid grid-cols-2 rounded-full bg-ink/[0.06] p-1" role="tablist">
+    <div className="mt-6 grid grid-cols-2 rounded-full bg-ink/[0.06] p-1" role="group" aria-label="Sign in or create an account">
       {options.map((o) => (
-        <button key={o.id} type="button" role="tab" aria-selected={value === o.id} onClick={() => onChange(o.id)}
-          className={`relative h-10 rounded-full text-[0.875rem] font-semibold transition-colors ${value === o.id ? 'text-ink' : 'text-muted hover:text-ink'}`}>
+        <button key={o.id} type="button" aria-pressed={value === o.id} onClick={() => onChange(o.id)}
+          className={`relative h-10 rounded-full text-[0.875rem] font-semibold transition-colors ${value === o.id ? 'text-ink' : 'text-ink-soft hover:text-ink'}`}>
           {value === o.id && (
             <motion.span layoutId="seg" transition={spring}
               className="absolute inset-0 rounded-full bg-surface shadow-[0_1px_3px_rgb(18_32_26/0.12)]" />
@@ -205,10 +219,11 @@ function Segmented({ value, onChange }) {
 
 function DemoRing() {
   return (
-    <div className="rounded-full bg-white/[0.04] p-4">
-      <ProgressRing hours={27.5} size={200} stroke={16} track="rgb(255 255 255 / 0.1)">
+    <div className="relative w-fit rounded-full bg-white/[0.04] p-4">
+      <span className="absolute -right-2 top-3 z-10 rounded-full bg-white px-2.5 py-1 text-[0.75rem] font-semibold text-ink">Example</span>
+      <ProgressRing hours={27.5} size={200} stroke={16} track="rgb(255 255 255 / 0.1)" tick="rgb(255 255 255 / 0.4)">
         <span className="num text-[2.75rem] font-bold leading-none tracking-[-0.03em]">27.5</span>
-        <span className="mt-1 text-[0.875rem] text-white/60">of 40 hours</span>
+        <span className="mt-1 text-[0.875rem] text-white/70">of 40 hours</span>
       </ProgressRing>
     </div>
   )

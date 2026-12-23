@@ -1,17 +1,24 @@
 import { useMemo, useState } from 'react'
-import { useNavigate, useParams, Link } from 'react-router-dom'
-import { ArrowLeft, Building2, CalendarDays, Clock, UserRound, Mail } from 'lucide-react'
+import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
+import { AnimatePresence } from 'motion/react'
+import { ArrowLeft, Building2, CalendarDays, Clock, UserRound, Mail, Trash2 } from 'lucide-react'
 import { useActivities } from '../lib/activities'
-import { todayInToronto, formatHours } from '../lib/hours'
+import { crossedMark, formatHours, hoursLeft, plural, todayInToronto, GOAL_HOURS } from '../lib/hours'
+import { usePageTitle } from '../lib/usePageTitle'
 import { useToast } from '../components/Toast'
+import ConfirmDelete from '../components/ConfirmDelete'
+import ErrorCard from '../components/ErrorCard'
+import { FormSkeleton } from '../components/Skeleton'
 import Spinner from '../components/Spinner'
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
-const QUICK_HOURS = [1, 2, 3, 4, 6, 8]
+const QUICK_HOURS = [[1, 2, 3, 4, 6, 8], [0.5, 1.5, 2.5, 3.5]]
+
+const FIELD_ORDER = ['organization', 'activity_date', 'hours', 'supervisor_email']
 
 const empty = {
   organization: '',
-  activity_date: todayInToronto(),
+  activity_date: '',
   hours: '',
   description: '',
   supervisor_name: '',
@@ -20,10 +27,12 @@ const empty = {
 
 export default function LogActivity() {
   const { id } = useParams()
-  const { activities, loading } = useActivities()
+  const { activities, loading, error, reload } = useActivities()
   const existing = id ? activities.find((a) => a.id === id) : null
+  usePageTitle(!id ? 'Log hours' : loading || existing ? 'Edit activity' : 'Activity not found')
 
-  if (id && loading) return <div className="flex justify-center py-20 text-muted"><Spinner /></div>
+  if (id && loading) return <div className="mx-auto max-w-xl pt-20"><FormSkeleton fields={5} /></div>
+  if (id && !existing && error) return <ErrorCard text={error} onRetry={reload} />
   if (id && !existing) {
     return (
       <div className="py-16 text-center">
@@ -39,8 +48,10 @@ export default function LogActivity() {
 
 function ActivityForm({ existing }) {
   const navigate = useNavigate()
+  const [params] = useSearchParams()
   const toast = useToast()
-  const { activities, save } = useActivities()
+  const { activities, save, remove } = useActivities()
+  const [confirming, setConfirming] = useState(false)
   const [values, setValues] = useState(() =>
     existing
       ? {
@@ -51,7 +62,7 @@ function ActivityForm({ existing }) {
           supervisor_name: existing.supervisor_name,
           supervisor_email: existing.supervisor_email,
         }
-      : empty,
+      : { ...empty, activity_date: todayInToronto(), organization: (params.get('org') ?? '').slice(0, 160) },
   )
   const [touched, setTouched] = useState({})
   const [saving, setSaving] = useState(false)
@@ -83,7 +94,8 @@ function ActivityForm({ existing }) {
     e.preventDefault()
     setTouched({ organization: true, activity_date: true, hours: true, supervisor_email: true })
     setServerError('')
-    if (Object.keys(errors).length) return
+    const firstBad = FIELD_ORDER.find((k) => errors[k])
+    if (firstBad) return document.getElementById(firstBad)?.focus()
     setSaving(true)
     try {
       const payload = {
@@ -94,20 +106,37 @@ function ActivityForm({ existing }) {
         supervisor_name: values.supervisor_name.trim(),
         supervisor_email: values.supervisor_email.trim(),
       }
-      const { milestone } = await save(payload, existing?.id)
-      if (milestone?.sent) toast('40 hours done! We emailed you your summary.')
-      else toast(existing ? 'Changes saved' : `Logged ${formatHours(payload.hours)} h at ${payload.organization}`)
-      navigate(existing ? '/activities' : '/')
+      const { activity, milestone, before, after } = await save(payload, existing?.id)
+      const mark = crossedMark(before, after)
+      const undo = existing ? null : {
+        label: 'Undo',
+        onClick: () => remove(activity.id).then(() => toast('Removed. Nothing was logged.'), (err) => toast(err.message, 'error')),
+      }
+      toast(
+        mark === GOAL_HOURS ? `40 hours done!${milestone?.sent ? ' We emailed you your summary.' : ''}`
+          : mark ? `${formatHours(after)} hours down, ${formatHours(hoursLeft(after))} to go`
+            : existing ? 'Changes saved' : `Logged ${formatHours(payload.hours)} h at ${payload.organization}`,
+        'success', undo,
+      )
+      // Reaching 40 always goes to the ring, even from an edit.
+      navigate(existing && mark !== GOAL_HOURS ? '/activities' : '/')
     } catch (err) {
       setServerError(err.message)
       setSaving(false)
     }
   }
 
+  // Leave first: the row disappears from the list right away, so staying here
+  // would flash "Activity not found". A failure puts the row back and says so.
+  function onDelete() {
+    navigate('/activities')
+    remove(existing.id).then(() => toast('Activity deleted'), (err) => toast(err.message, 'error'))
+  }
+
   return (
     <div className="mx-auto max-w-xl">
       <button onClick={() => navigate(-1)} className="btn btn-ghost btn-sm -ml-3 mb-2"><ArrowLeft className="size-4" /> Back</button>
-      <h1 className="text-[2rem] font-bold">{existing ? 'Edit activity' : 'Log hours'}</h1>
+      <h1 className="page-title">{existing ? 'Edit activity' : 'Log hours'}</h1>
       <p className="mt-1 text-muted">
         {existing ? 'Update the details below.' : 'Add a volunteer shift. It takes about 30 seconds.'}
       </p>
@@ -116,7 +145,7 @@ function ActivityForm({ existing }) {
         <Field id="organization" label="Organization" icon={Building2} error={show('organization')}>
           <input id="organization" className="field pl-10" list="orgs" value={values.organization} onChange={set('organization')}
             onBlur={blur('organization')} placeholder="e.g. Markham Food Bank" maxLength={160} autoComplete="organization"
-            aria-invalid={!!show('organization')} aria-describedby="organization-err" />
+            aria-invalid={!!show('organization')} aria-describedby={show('organization') ? 'organization-err' : undefined} />
           <datalist id="orgs">{pastOrgs.map((o) => <option key={o} value={o} />)}</datalist>
         </Field>
 
@@ -124,21 +153,25 @@ function ActivityForm({ existing }) {
           <Field id="activity_date" label="Date" icon={CalendarDays} error={show('activity_date')}>
             <input id="activity_date" type="date" className="field pl-10" value={values.activity_date} max={today} min="2015-01-01"
               onChange={set('activity_date')} onBlur={blur('activity_date')}
-              aria-invalid={!!show('activity_date')} aria-describedby="activity_date-err" />
+              aria-invalid={!!show('activity_date')} aria-describedby={show('activity_date') ? 'activity_date-err' : undefined} />
           </Field>
           <Field id="hours" label="Hours" icon={Clock} error={show('hours')}>
             <input id="hours" type="number" inputMode="decimal" step="0.25" min="0.25" max="24" className="field num pl-10"
               value={values.hours} onChange={set('hours')} onBlur={blur('hours')} placeholder="0"
-              aria-invalid={!!show('hours')} aria-describedby="hours-err" />
+              aria-invalid={!!show('hours')} aria-describedby={show('hours') ? 'hours-err' : undefined} />
           </Field>
         </div>
 
-        <div className="-mt-2 flex flex-wrap gap-2" aria-label="Quick hours">
-          {QUICK_HOURS.map((h) => (
-            <button key={h} type="button" onClick={() => { setValues((v) => ({ ...v, hours: String(h) })); setTouched((t) => ({ ...t, hours: true })) }}
-              className={`num h-9 rounded-full px-3.5 text-[0.875rem] font-semibold transition active:scale-95 ${Number(values.hours) === h ? 'bg-accent text-white' : 'bg-ink/[0.06] text-ink-soft hover:bg-ink/[0.1]'}`}>
-              {h} h
-            </button>
+        <div className="-mt-1 space-y-2" role="group" aria-label="Quick hours">
+          {QUICK_HOURS.map((row) => (
+            <div key={row[0]} className={`grid gap-1.5 sm:flex sm:gap-2 ${row.length > 4 ? 'grid-cols-6' : 'grid-cols-4'}`}>
+              {row.map((h) => (
+                <button key={h} type="button" className="chip num !px-0 sm:!px-4" aria-pressed={Number(values.hours) === h} aria-label={plural(h, 'hour')}
+                  onClick={() => { setValues((v) => ({ ...v, hours: String(h) })); setTouched((t) => ({ ...t, hours: true })) }}>
+                  {h} h
+                </button>
+              ))}
+            </div>
           ))}
         </div>
 
@@ -150,9 +183,8 @@ function ActivityForm({ existing }) {
         </div>
 
         <fieldset className="rounded-2xl bg-paper p-4 sm:p-5">
-          <legend className="sr-only">Supervisor</legend>
-          <p className="text-[0.9375rem] font-semibold">Supervisor</p>
-          <p className="mb-4 mt-0.5 text-[0.8125rem] text-muted">Your guidance office may contact them to confirm your hours.</p>
+          <legend className="float-left w-full text-[0.9375rem] font-semibold">Supervisor</legend>
+          <p className="clear-both mb-4 pt-0.5 text-[0.8125rem] text-muted">Your guidance office may contact them to confirm your hours.</p>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id="supervisor_name" label="Name" icon={UserRound}>
               <input id="supervisor_name" className="field pl-10" value={values.supervisor_name} onChange={set('supervisor_name')}
@@ -161,7 +193,7 @@ function ActivityForm({ existing }) {
             <Field id="supervisor_email" label="Email" icon={Mail} error={show('supervisor_email')}>
               <input id="supervisor_email" type="email" inputMode="email" className="field pl-10" value={values.supervisor_email}
                 onChange={set('supervisor_email')} onBlur={blur('supervisor_email')} placeholder="sam@foodbank.org" autoComplete="off"
-                aria-invalid={!!show('supervisor_email')} aria-describedby="supervisor_email-err" />
+                aria-invalid={!!show('supervisor_email')} aria-describedby={show('supervisor_email') ? 'supervisor_email-err' : undefined} />
             </Field>
           </div>
         </fieldset>
@@ -170,15 +202,30 @@ function ActivityForm({ existing }) {
 
         <div className="flex flex-col-reverse gap-3 pt-1 sm:flex-row sm:justify-end">
           <button type="button" onClick={() => navigate(-1)} className="btn btn-ghost">Cancel</button>
-          <button type="submit" disabled={saving} className="btn btn-accent sm:min-w-40">
-            {saving ? <Spinner /> : existing ? 'Save changes' : 'Log hours'}
+          <button type="submit" disabled={saving} aria-busy={saving} className="btn btn-accent sm:min-w-40">
+            {saving ? <><Spinner /> Saving…</> : existing ? 'Save changes' : 'Log hours'}
           </button>
         </div>
       </form>
+
+      {existing && (
+        <div className="mt-6 text-center">
+          <AnimatePresence initial={false} mode="popLayout">
+            {confirming
+              ? <ConfirmDelete key="confirm" onCancel={() => setConfirming(false)} onConfirm={onDelete} />
+              : (
+                <button key="ask" type="button" onClick={() => setConfirming(true)} className="btn btn-ghost btn-sm !text-danger">
+                  <Trash2 className="size-4" /> Delete activity
+                </button>
+              )}
+          </AnimatePresence>
+        </div>
+      )}
     </div>
   )
 }
 
+/** Labelled input. Errors sit under it and are linked with aria-describedby. */
 function Field({ id, label, icon: Icon, error, children }) {
   return (
     <div>
