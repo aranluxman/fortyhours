@@ -166,7 +166,8 @@ async function buildPdf(profile: Profile, email: string, activities: Activity[])
   const status = done ? 'Requirement complete' : `In progress - ${fmtHours(Math.round((GOAL - total) * 100) / 100)} hours remaining`
   text(page, 'STATUS', M + 220, y - 16, 7.5, bold, muted)
   text(page, status, M + 220, y - 36, 12, bold, done ? accent : ink)
-  text(page, `${activities.length} ${activities.length === 1 ? 'activity' : 'activities'} - ${new Set(activities.map((a) => a.organization.toLowerCase())).size} organizations`, M + 220, y - 51, 9, font, muted)
+  const orgs = new Set(activities.map((a) => a.organization.trim().toLowerCase())).size
+  text(page, `${activities.length} ${activities.length === 1 ? 'activity' : 'activities'} - ${orgs} ${orgs === 1 ? 'organization' : 'organizations'}`, M + 220, y - 51, 9, font, muted)
   y -= 82
 
   // ---- table
